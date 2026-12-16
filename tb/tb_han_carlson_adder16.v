@@ -1,164 +1,70 @@
 `timescale 1ns/1ps
 
 module tb_han_carlson_adder16;
-
-    reg  [15:0] a;
-    reg  [15:0] b;
+    reg  [15:0] a, b;
     reg         cin;
-
     wire [15:0] sum;
     wire        cout;
 
-    reg  [16:0] expected;
+    reg  [16:0] exp;
+    integer     err = 0;
+    integer     n   = 0;
+    integer     seed = 42;
+    integer     k;
 
-    integer errors;
-    integer test_count;
-    integer i;
-
-    // DUT
     han_carlson_adder16 dut (
-        .a   (a),
-        .b   (b),
-        .cin (cin),
-        .sum (sum),
-        .cout(cout)
+        .a(a), .b(b), .cin(cin),
+        .sum(sum), .cout(cout)
     );
 
-    // ---------------------------------------------------------
-    // Task: test one input vector
-    // ---------------------------------------------------------
-
-    task check;
-        input [15:0] ta;
-        input [15:0] tb;
-        input        tc;
-
+    task run_vec(input [15:0] va, input [15:0] vb, input vc);
         begin
-
-            a   = ta;
-            b   = tb;
-            cin = tc;
-
+            a = va;
+            b = vb;
+            cin = vc;
+            exp = {1'b0, va} + {1'b0, vb} + {16'b0, vc};
+            n = n + 1;
             #10;
-
-            expected = ta + tb + tc;
-
-            test_count = test_count + 1;
-
-            if ({cout, sum} !== expected) begin
-
-                errors = errors + 1;
-
-                $display(
-                    "FAIL: A=%h B=%h Cin=%b | Got=%h Expected=%h",
-                    ta, tb, tc, {cout, sum}, expected
-                );
-
+            if ({cout, sum} !== exp) begin
+                err = err + 1;
+                $display("mismatch: a=%h b=%h cin=%b got=%h exp=%h", va, vb, vc, {cout, sum}, exp);
             end
-
         end
     endtask
 
-    // ---------------------------------------------------------
-    // Main test sequence
-    // ---------------------------------------------------------
-
     initial begin
+        {a, b, cin} = 0;
+        #10;
 
-        errors     = 0;
-        test_count = 0;
+        run_vec(16'h0000, 16'h0000, 1'b0);
+        run_vec(16'h0000, 16'h0000, 1'b1);
+        run_vec(16'h0001, 16'h0001, 1'b0);
+        run_vec(16'h0001, 16'h0001, 1'b1);
+        run_vec(16'hffff, 16'h0000, 1'b0);
+        run_vec(16'hffff, 16'h0000, 1'b1);
+        run_vec(16'hffff, 16'hffff, 1'b0);
+        run_vec(16'hffff, 16'hffff, 1'b1);
+        run_vec(16'haaaa, 16'h5555, 1'b0);
+        run_vec(16'haaaa, 16'h5555, 1'b1);
+        run_vec(16'h5555, 16'h5555, 1'b0);
+        run_vec(16'h5555, 16'h5555, 1'b1);
+        run_vec(16'h8000, 16'h8000, 1'b0);
+        run_vec(16'h8000, 16'h8000, 1'b1);
+        run_vec(16'h7fff, 16'h0001, 1'b0);
+        run_vec(16'h7fff, 16'h0001, 1'b1);
+        run_vec(16'h0001, 16'hffff, 1'b0);
+        run_vec(16'h0001, 16'hffff, 1'b1);
+        run_vec(16'h0001, 16'hfffe, 1'b0);
+        run_vec(16'h0001, 16'hfffe, 1'b1);
+        run_vec(16'h00ff, 16'h0001, 1'b0);
+        run_vec(16'h00ff, 16'h0001, 1'b1);
+        run_vec(16'h0fff, 16'h0001, 1'b0);
+        run_vec(16'h0fff, 16'h0001, 1'b1);
 
-        a   = 0;
-        b   = 0;
-        cin = 0;
+        for (k = 0; k < 100000; k = k + 1)
+            run_vec($random(seed), $random(seed), $random(seed) & 1'b1);
 
-        // -----------------------------------------------------
-        // Directed corner-case tests
-        // -----------------------------------------------------
-
-        $display("Starting directed tests...");
-
-        check(16'h0000, 16'h0000, 1'b0);
-        check(16'h0000, 16'h0000, 1'b1);
-
-        check(16'h0001, 16'h0001, 1'b0);
-        check(16'h0001, 16'h0001, 1'b1);
-
-        check(16'hFFFF, 16'h0000, 1'b0);
-        check(16'hFFFF, 16'h0000, 1'b1);
-
-        check(16'hFFFF, 16'hFFFF, 1'b0);
-        check(16'hFFFF, 16'hFFFF, 1'b1);
-
-        check(16'hAAAA, 16'h5555, 1'b0);
-        check(16'hAAAA, 16'h5555, 1'b1);
-
-        check(16'h5555, 16'h5555, 1'b0);
-        check(16'h5555, 16'h5555, 1'b1);
-
-        check(16'h8000, 16'h8000, 1'b0);
-        check(16'h8000, 16'h8000, 1'b1);
-
-        check(16'h7FFF, 16'h0001, 1'b0);
-        check(16'h7FFF, 16'h0001, 1'b1);
-
-        // -----------------------------------------------------
-        // Carry propagation across the entire 16-bit word
-        // -----------------------------------------------------
-
-        check(16'h0001, 16'hFFFF, 1'b0);
-        check(16'h0001, 16'hFFFF, 1'b1);
-
-        check(16'h0001, 16'hFFFE, 1'b0);
-        check(16'h0001, 16'hFFFE, 1'b1);
-
-        check(16'h00FF, 16'h0001, 1'b0);
-        check(16'h00FF, 16'h0001, 1'b1);
-
-        check(16'h0FFF, 16'h0001, 1'b0);
-        check(16'h0FFF, 16'h0001, 1'b1);
-
-        check(16'h7FFF, 16'h0001, 1'b0);
-        check(16'h7FFF, 16'h0001, 1'b1);
-
-        // -----------------------------------------------------
-        // Randomized testing
-        // -----------------------------------------------------
-
-        $display("Starting randomized tests...");
-
-        for (i = 0; i < 100000; i = i + 1) begin
-
-            check(
-                $random,
-                $random,
-                $random
-            );
-
-        end
-
-        // -----------------------------------------------------
-        // Results
-        // -----------------------------------------------------
-
-        $display("----------------------------------------");
-        $display("Total test vectors: %0d", test_count);
-        $display("Total errors      : %0d", errors);
-        $display("----------------------------------------");
-
-        if (errors == 0) begin
-
-            $display("ALL TESTS PASSED");
-
-        end
-        else begin
-
-            $display("TEST FAILED");
-
-        end
-
+        $display("done: %0d vectors, %0d errors", n, err);
         $finish;
-
     end
-
 endmodule
